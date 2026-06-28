@@ -1,0 +1,9 @@
+sqlalchemy
+asyncpg
+pydantic
+networkx
+scikit-learn
+torch
+torch_geometric
+joblib
+requests

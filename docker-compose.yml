@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: threatgraph
+      POSTGRES_PASSWORD: threatgraph_password
+      POSTGRES_DB: threatgraph_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threatgraph -d threatgraph_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://threatgraph:threatgraph_password@db:5432/threatgraph_db
+      - SECRET_KEY=supersecretkey_change_in_production
+      - OLLAMA_URL=http://ollama:11434
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app/backend
+      - ./shared:/app/shared
+      - ./ml:/app/ml
+      - ./graph_engine:/app/graph_engine
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/frontend.Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app/frontend
+
+  simulation:
+    build:
+      context: .
+      dockerfile: docker/simulation.Dockerfile
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://threatgraph:threatgraph_password@db:5432/threatgraph_db
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    volumes:
+      - ./simulation:/app/simulation
+      - ./ml:/app/ml
+      - ./backend:/app/backend
+      - ./shared:/app/shared
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://threatgraph:threatgraph_password@db:5432/threatgraph_db
+      - OLLAMA_URL=http://ollama:11434
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./workers:/app/workers
+      - ./ml:/app/ml
+      - ./graph_engine:/app/graph_engine
+      - ./shared:/app/shared
+
+  ollama:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    profiles:
+      - llm
+
+volumes:
+  postgres_data:
+  ollama_data:

@@ -1,0 +1,4 @@
+.git
+postgres_data
+frontend/node_modules
+frontend/.next
